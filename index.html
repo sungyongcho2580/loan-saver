@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>대출 상환액 절약 시뮬레이터</title>
+  <meta name="description" content="매달 추가로 원금을 상환했을 때 총 이자 절약액과 만기 단축 효과를 계산합니다. (원리금균등/원금균등, 1회 추가상환, 중도상환수수료 옵션)" />
+  <style>
+    :root{
+      --bg:#fafafa; --card:#fff; --text:#111; --muted:#666; --line:#e8e8e8;
+      --soft:#f3f3f3; --accent:#111; --good:#0a7; --bad:#c33;
+      --radius:16px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; background:var(--bg); color:var(--text);
+      font-family: system-ui,-apple-system,Segoe UI,Roboto,Apple SD Gothic Neo,Noto Sans KR,Arial,sans-serif;
+      line-height:1.35;
+    }
+    .wrap{max-width:980px; margin:0 auto; padding:18px;}
+    .topbar{
+      display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+      margin-bottom:12px;
+    }
+    .brand{display:flex; gap:10px; align-items:center;}
+    .logo{
+      width:38px; height:38px; border-radius:12px; background:var(--text);
+      display:grid; place-items:center; color:#fff; font-weight:900;
+    }
+    h1{font-size:18px; margin:0;}
+    .hint{font-size:12px; color:var(--muted); margin-top:4px;}
+    .card{
+      background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+      padding:16px; margin-bottom:12px; box-shadow:0 1px 0 rgba(0,0,0,.02);
+    }
+    .grid{display:grid; grid-template-columns:1fr; gap:12px;}
+    @media (min-width:860px){ .grid{grid-template-columns: 1fr 1fr;} }
+    label{display:block; font-size:13px; color:#444; margin-bottom:6px;}
+    .field{display:flex; gap:8px; align-items:center;}
+    input, select{
+      width:100%; padding:12px; border:1px solid #ddd; border-radius:12px; font-size:15px;
+      background:#fff; color:var(--text);
+    }
+    input:focus, select:focus{outline:2px solid rgba(0,0,0,.08); border-color:#ccc;}
+    .unit{white-space:nowrap; font-size:13px; color:var(--muted);}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+    button{
+      border:0; padding:12px 14px; border-radius:12px; cursor:pointer; font-size:15px;
+    }
+    .btn{background:var(--text); color:#fff;}
+    .btn2{background:var(--soft); color:var(--text);}
+    .btn3{background:#fff; border:1px solid var(--line); color:var(--text);}
+    .pill{
+      display:inline-flex; gap:8px; align-items:center; padding:8px 10px; border-radius:999px;
+      background:var(--soft); font-size:12px; color:#333;
+    }
+    .muted{color:var(--muted); font-size:13px;}
+    .warn{
+      border-left:4px solid var(--text); padding-left:10px;
+      background:linear-gradient(90deg, rgba(0,0,0,.03), transparent);
+      border-radius:12px; padding:10px 12px;
+    }
+    .kpis{display:grid; grid-template-columns:1fr; gap:10px; margin-top:10px;}
+    @media (min-width:860px){ .kpis{grid-template-columns:1fr 1fr 1fr;} }
+    .kpi{
+      border:1px solid var(--line); border-radius:14px; padding:14px; background:#fff;
+    }
+    .kpi .t{font-size:12px; color:var(--muted);}
+    .kpi .v{font-size:22px; font-weight:900; margin-top:6px;}
+    .kpi .s{font-size:12px; color:#555; margin-top:6px;}
+    .good{color:var(--good);}
+    .bad{color:var(--bad);}
+    details summary{cursor:pointer; font-weight:800; padding:8px 0;}
+    table{width:100%; border-collapse:collapse; font-size:13px;}
+    th, td{border-bottom:1px solid #eee; padding:10px 6px; text-align:right;}
+    th{color:#555; font-weight:800;}
+    td:first-child, th:first-child{text-align:left;}
+    .two{display:grid; grid-template-columns:1fr; gap:12px;}
+    @media (min-width:860px){ .two{grid-template-columns: 1.2fr .8fr;} }
+    .chartBox{
+      border:1px solid var(--line); border-radius:14px; padding:12px; background:#fff;
+    }
+    canvas{width:100%; height:180px; display:block;}
+    .footerNote{font-size:12px; color:var(--muted); margin-top:10px;}
+    .mini{font-size:12px; color:var(--muted);}
+    .sep{height:1px; background:var(--line); margin:12px 0;}
+    .right{margin-left:auto;}
+    .badge{font-weight:800;}
+    .smallcaps{font-variant: all-small-caps; letter-spacing:.6px;}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo">₩</div>
+        <div>
+          <h1>대출 상환액 절약 시뮬레이터 <span class="mini">v1.0</span></h1>
+          <div class="hint">매달/1회 추가 상환이 <b>총 이자</b>와 <b>만기</b>를 얼마나 바꾸는지 빠르게 확인하세요.</div>
+        </div>
+      </div>
+      <div class="row">
+        <span class="pill"><span class="badge">개인정보</span> 입력값 저장 안 함</span>
+        <span class="pill"><span class="badge">업데이트</span> <span id="updatedAt">2025-12-14</span></span>
+      </div>
+    </div>
+
+    <div class="card warn">
+      <div class="muted">
+        ⚠️ 본 결과는 <b>시뮬레이션(참고용)</b>입니다. 실제 결과는 <b>중도상환수수료</b>, <b>변동금리</b>, <b>은행별 상환 규정</b> 등에 따라 달라질 수 있습니다.
+      </div>
+    </div>
+
+    <!-- ✅ 사용법(조금 친절한 6줄) -->
+    <div class="card">
+      <div class="muted"><b>사용법(1분)</b></div>
+      <div class="mini" style="margin-top:6px; line-height:1.6;">
+        1) <b>잔액·금리·기간</b>을 입력하세요. (모르면 대충 넣고 시작해도 됩니다)<br/>
+        2) <b>상환 방식</b>을 고르세요. 잘 모르겠으면 <b>원리금균등</b>으로 보세요.<br/>
+        3) 매달 여유가 되는 만큼 <b>매달 추가 납입액</b>을 넣고 <b>계산하기</b>를 누르세요.<br/>
+        4) 보너스/목돈이 있다면 <b>1회 추가 상환</b>도 함께 넣어보세요.<br/>
+        5) 결과의 핵심은 <b>총 이자 절약액</b>과 <b>만기 단축</b>입니다. 숫자를 조금씩 바꿔가며 감을 잡으세요.<br/>
+        6) <b>중도상환수수료</b>가 있다면 “옵션”에서 반영해 보고, <b>순이익(수수료 반영 후)</b>이 플러스인지 확인하세요.
+        <br/><span class="smallcaps">tip</span> “예시로 계산”을 먼저 누르면 입력 방법이 바로 감 잡힙니다.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="two">
+        <div>
+          <div class="grid">
+            <div>
+              <label>현재 대출 잔액</label>
+              <div class="field">
+                <input id="principal" inputmode="numeric" placeholder="예) 300,000,000" value="300000000">
+                <span class="unit">원</span>
+              </div>
+              <div class="mini">쉼표는 자동으로 처리됩니다.</div>
+            </div>
+
+            <div>
+              <label>연 이자율</label>
+              <div class="field">
+                <input id="apr" inputmode="decimal" placeholder="예) 4.2" value="4.2">
+                <span class="unit">%</span>
+              </div>
+            </div>
+
+            <div>
+              <label>남은 기간</label>
+              <div class="field">
+                <input id="months" inputmode="numeric" placeholder="예) 360" value="360">
+                <span class="unit">개월</span>
+              </div>
+            </div>
+
+            <div>
+              <label>상환 방식</label>
+              <select id="method">
+                <option value="amort">원리금균등 (매달 동일한 납입액)</option>
+                <option value="equal_principal">원금균등 (매달 원금 동일, 초반 이자 큼)</option>
+              </select>
+              <div class="mini">은행 상품마다 다릅니다. 모르면 <b>원리금균등</b>으로 보세요.</div>
+            </div>
+
+            <div>
+              <label>매달 추가 납입액 (원금 추가 상환)</label>
+              <div class="field">
+                <input id="extraMonthly" inputmode="numeric" placeholder="예) 100,000" value="100000">
+                <span class="unit">원</span>
+              </div>
+              <div class="mini">가정: “정규 납입” 직후 원금에 추가 반영</div>
+            </div>
+
+            <div>
+              <label>1회 추가 상환 (보너스/목돈)</label>
+              <div class="field">
+                <input id="extraOneTime" inputmode="numeric" placeholder="예) 0" value="0">
+                <span class="unit">원</span>
+              </div>
+              <div class="row mini" style="margin-top:6px;">
+                <span>적용 시점:</span>
+                <select id="oneTimeMonth" style="max-width:220px;">
+                  <option value="1">1개월차(이번 달)</option>
+                  <option value="3">3개월차</option>
+                  <option value="6">6개월차</option>
+                  <option value="12" selected>12개월차(1년 뒤)</option>
+                  <option value="24">24개월차(2년 뒤)</option>
+                  <option value="36">36개월차(3년 뒤)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label>중도상환수수료(옵션)</label>
+              <div class="row">
+                <select id="feeType" style="max-width:250px;">
+                  <option value="none" selected>미반영 (기본)</option>
+                  <option value="percent">추가상환액의 %로 반영</option>
+                  <option value="fixed">고정 금액(원)으로 반영</option>
+                </select>
+                <div class="field" style="flex:1;">
+                  <input id="feeValue" inputmode="decimal" placeholder="예) 1.2 또는 300000" value="">
+                  <span class="unit" id="feeUnit">%</span>
+                </div>
+              </div>
+              <div class="mini">초기에는 <b>미반영</b> 추천. 실제 상품 약관을 확인해 입력하세요.</div>
+            </div>
+          </div>
+
+          <div class="sep"></div>
+
+          <div class="row">
+            <button class="btn" id="run">계산하기</button>
+            <button class="btn2" id="example">예시로 계산</button>
+            <button class="btn3" id="share">공유 링크 만들기</button>
+            <button class="btn3" id="copy">결과 요약 복사</button>
+            <button class="btn3" id="download">상환표 CSV 다운로드</button>
+            <span class="right mini" id="status"></span>
+          </div>
+
+          <div class="footerNote">
+            ✅ 초보 팁: <b>일단 계산하기</b> → 결과 보고 → 내 상황에 맞게 숫자만 조금씩 조정하면 됩니다.
+          </div>
+        </div>
+
+        <div class="chartBox">
+          <div class="muted"><b>잔액 변화(비교)</b></div>
+          <div class="mini">원래 vs 추가상환 적용 후 잔액이 얼마나 빨리 줄어드는지</div>
+          <canvas id="chart" width="700" height="220" aria-label="balance chart"></canvas>
+          <div class="mini" id="chartLegend"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="resultCard" style="display:none;">
+      <div class="muted"><b>결과</b> (입력 가정 기준)</div>
+
+      <div class="kpis">
+        <div class="kpi">
+          <div class="t">총 이자 절약액</div>
+          <div class="v" id="savedInterest">-</div>
+          <div class="s" id="savedInterestSub">-</div>
+        </div>
+        <div class="kpi">
+          <div class="t">만기 단축</div>
+          <div class="v" id="shorten">-</div>
+          <div class="s" id="shortenSub">-</div>
+        </div>
+        <div class="kpi">
+          <div class="t">중도상환수수료 반영 후 순이익</div>
+          <div class="v" id="netBenefit">-</div>
+          <div class="s" id="netBenefitSub">-</div>
+        </div>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="row">
+        <span class="pill"><span class="badge">원래</span> <span id="baseSummary">-</span></span>
+        <span class="pill"><span class="badge">추가상환</span> <span id="altSummary">-</span></span>
+      </div>
+
+      <details style="margin-top:10px;">
+        <summary>월별 상환표(앞 36개월) 보기</summary>
+        <div class="mini">표는 앞 36개월까지만 표시합니다. 전체는 CSV로 내려받을 수 있어요.</div>
+        <div style="overflow:auto; margin-top:10px;">
+          <table id="table">
+            <thead>
+              <tr>
+                <th>회차</th>
+                <th>잔액</th>
+                <th>이자</th>
+                <th>원금</th>
+                <th>추가상환</th>
+                <th>월 납입(정규)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+
+      <div class="sep"></div>
+
+      <div class="muted">
+        <b>다음 행동(추천이 아니라 “확인”)</b><br/>
+        <span class="mini">
+          • “이 결과가 실제로 가능한지”는 <b>중도상환수수료</b>와 <b>상품 규정</b>에서 갈립니다. 은행 상담 전에 결과를 저장해두세요.<br/>
+          • 변동금리라면 금리 변동 시나리오(상/중/하)로 한 번 더 확인하는 게 안전합니다. (2.0에서 추가 가능)
+        </span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="muted"><b>설명(짧게)</b></div>
+      <div class="mini">
+        • 계산 방식은 표준 상환 스케줄(Amortization) 기반입니다.<br/>
+        • “추가상환”은 매달 정규 납입 후 원금에 추가 반영된다고 가정합니다.<br/>
+        • 입력값은 브라우저 안에서만 계산되며, 서버로 전송/저장하지 않습니다.
+      </div>
+    </div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function parseNum(v){
+  v = String(v ?? "").replace(/[,\s]/g,"");
+  if (v === "") return NaN;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+}
+function fmtWon(n){
+  if (!Number.isFinite(n)) return "-";
+  return Math.round(n).toLocaleString("ko-KR") + "원";
+}
+function fmtMonths(m){
+  m = Math.max(0, Math.floor(m));
+  const y = Math.floor(m/12);
+  const mm = m % 12;
+  return `${y}년 ${mm}개월`;
+}
+
+function monthlyPaymentAmort(P, r, n){
+  if (r === 0) return P / n;
+  const pow = Math.pow(1+r, n);
+  return P * (r * pow) / (pow - 1);
+}
+
+function simulateSchedule({
+  principal,
+  annualRate,
+  monthsMax,
+  method,
+  extraMonthly,
+  oneTimeExtra,
+  oneTimeAtMonth,
+}){
+  const r = annualRate / 12;
+  let P = principal;
+
+  const basePay = (method === "amort")
+    ? monthlyPaymentAmort(principal, r, monthsMax)
+    : null;
+
+  const fixedPrincipalPart = (method === "equal_principal")
+    ? principal / monthsMax
+    : null;
+
+  const rows = [];
+  let totalInterest = 0;
+  let totalRegularPaid = 0;
+  let totalExtraPaid = 0;
+  let m = 0;
+
+  const HARD_CAP = 5000;
+  while (P > 0.01 && m < HARD_CAP){
+    m += 1;
+
+    const oneTimeNow = (oneTimeExtra > 0 && m === oneTimeAtMonth) ? oneTimeExtra : 0;
+
+    const interest = P * r;
+    let principalPart = 0;
+    let regularPay = 0;
+
+    if (method === "amort"){
+      regularPay = basePay;
+      principalPart = regularPay - interest;
+      if (principalPart < 0) principalPart = 0;
+      if (principalPart > P){
+        principalPart = P;
+        regularPay = principalPart + interest;
+      }
+    } else {
+      principalPart = fixedPrincipalPart;
+      if (principalPart > P) principalPart = P;
+      regularPay = principalPart + interest;
+    }
+
+    P = P - principalPart;
+
+    const extraPay = Math.min(extraMonthly + oneTimeNow, P);
+    P = P - extraPay;
+
+    totalInterest += interest;
+    totalRegularPaid += regularPay;
+    totalExtraPaid += extraPay;
+
+    if (rows.length < 36){
+      rows.push({
+        m,
+        bal: P,
+        int: interest,
+        prin: principalPart,
+        extra: extraPay,
+        pay: regularPay
+      });
+    }
+  }
+
+  return {
+    monthsUsed: m,
+    totalInterest,
+    totalPaid: totalRegularPaid + totalExtraPaid,
+    totalRegularPaid,
+    totalExtraPaid,
+    rows
+  };
+}
+
+function computePrepaymentFee({ feeType, feeValue, totalExtraPaid }){
+  if (feeType === "none") return 0;
+  if (!Number.isFinite(feeValue) || feeValue < 0) return 0;
+  if (feeType === "percent") return totalExtraPaid * (feeValue / 100);
+  return feeValue;
+}
+
+function drawChart(canvas, seriesA, seriesB, labelA, labelB){
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+
+  const padL = 52, padR = 12, padT = 14, padB = 26;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  const all = [...seriesA, ...seriesB].filter(p => Number.isFinite(p.y));
+  if (all.length === 0) return;
+
+  const maxX = Math.max(seriesA.at(-1)?.x ?? 1, seriesB.at(-1)?.x ?? 1);
+  const maxY = Math.max(...all.map(p => p.y));
+  const minY = 0;
+
+  ctx.strokeStyle = "rgba(0,0,0,0.08)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i=0;i<=4;i++){
+    const yy = padT + (plotH * i/4);
+    ctx.moveTo(padL, yy);
+    ctx.lineTo(padL + plotW, yy);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(0,0,0,0.6)";
+  ctx.font = "12px system-ui";
+  for (let i=0;i<=4;i++){
+    const yv = maxY - (maxY-minY) * (i/4);
+    const yy = padT + plotH * (i/4);
+    ctx.fillText((Math.round(yv/10000000)*10000000).toLocaleString("ko-KR"), 4, yy+4);
+  }
+  ctx.fillText("월", padL + plotW - 10, h - 6);
+
+  const xScale = (x) => padL + (x / maxX) * plotW;
+  const yScale = (y) => padT + (1 - (y - minY)/(maxY-minY || 1)) * plotH;
+
+  function line(series, alpha){
+    ctx.strokeStyle = `rgba(0,0,0,${alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    series.forEach((p, i) => {
+      const x = xScale(p.x), y = yScale(p.y);
+      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  }
+
+  line(seriesA, 0.35);
+  line(seriesB, 0.85);
+
+  $("chartLegend").textContent = `• ${labelA} (연한 선)  • ${labelB} (진한 선)`;
+}
+
+function toQuery(params){
+  const usp = new URLSearchParams();
+  Object.entries(params).forEach(([k,v]) => usp.set(k, String(v)));
+  return usp.toString();
+}
+function readQuery(){
+  const usp = new URLSearchParams(location.search);
+  const get = (k) => usp.get(k);
+  return {
+    principal: get("p"),
+    apr: get("apr"),
+    months: get("n"),
+    method: get("m"),
+    extraMonthly: get("em"),
+    extraOneTime: get("eo"),
+    oneTimeMonth: get("otm"),
+    feeType: get("ft"),
+    feeValue: get("fv"),
+  };
+}
+function downloadText(filename, text){
+  const blob = new Blob([text], {type:"text/plain;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function setStatus(msg){ $("status").textContent = msg || ""; }
+
+function syncFeeUnit(){
+  const type = $("feeType").value;
+  $("feeUnit").textContent = (type === "percent") ? "%" : "원";
+  $("feeValue").placeholder = (type === "percent") ? "예) 1.2" : "예) 300000";
+  if (type === "none") $("feeValue").value = "";
+}
+
+function buildSeries({principal, annualRate, monthsMax, method, extraMonthly, oneTimeExtra, oneTimeAtMonth, maxSteps}){
+  const r = annualRate/12;
+  let P = principal;
+  let m = 0;
+
+  const basePay = (method === "amort") ? monthlyPaymentAmort(principal, r, monthsMax) : null;
+  const fixedPrin = (method === "equal_principal") ? principal / monthsMax : null;
+
+  const series = [];
+  while (P > 0.01 && m < maxSteps){
+    m += 1;
+    const oneTimeNow = (oneTimeExtra > 0 && m === oneTimeAtMonth) ? oneTimeExtra : 0;
+
+    const interest = P * r;
+    let prin = 0, pay = 0;
+
+    if (method === "amort"){
+      pay = basePay;
+      prin = pay - interest;
+      if (prin < 0) prin = 0;
+      if (prin > P){ prin = P; pay = prin + interest; }
+    } else {
+      prin = fixedPrin;
+      if (prin > P) prin = P;
+      pay = prin + interest;
+    }
+
+    P = P - prin;
+    const extraPay = Math.min(extraMonthly + oneTimeNow, P);
+    P = P - extraPay;
+
+    series.push({x:m, y:Math.max(0, P)});
+  }
+  if (series.length === 0) series.push({x:1, y:principal});
+  return series;
+}
+
+function buildCSV({principal, annualRate, monthsMax, method, extraMonthly, oneTimeExtra, oneTimeAtMonth}){
+  const r = annualRate / 12;
+  let P = principal;
+  let m = 0;
+
+  const basePay = (method === "amort") ? monthlyPaymentAmort(principal, r, monthsMax) : null;
+  const fixedPrin = (method === "equal_principal") ? principal / monthsMax : null;
+
+  const header = ["회차","잔액","이자","원금","추가상환","월납입(정규)"].join(",");
+  const lines = [header];
+
+  const HARD_CAP = 5000;
+  while (P > 0.01 && m < HARD_CAP){
+    m += 1;
+    const oneTimeNow = (oneTimeExtra > 0 && m === oneTimeAtMonth) ? oneTimeExtra : 0;
+
+    const interest = P * r;
+    let prin = 0, pay = 0;
+
+    if (method === "amort"){
+      pay = basePay;
+      prin = pay - interest;
+      if (prin < 0) prin = 0;
+      if (prin > P){ prin = P; pay = prin + interest; }
+    } else {
+      prin = fixedPrin;
+      if (prin > P) prin = P;
+      pay = prin + interest;
+    }
+
+    P = P - prin;
+    const extraPay = Math.min(extraMonthly + oneTimeNow, P);
+    P = P - extraPay;
+
+    lines.push([m, Math.round(P), Math.round(interest), Math.round(prin), Math.round(extraPay), Math.round(pay)].join(","));
+  }
+
+  return lines.join("\n");
+}
+
+function sanitizeAndRun(){
+  setStatus("");
+
+  const principal = parseNum($("principal").value);
+  const aprPct = parseNum($("apr").value);
+  const monthsMax = parseNum($("months").value);
+  const method = $("method").value;
+  const extraMonthly = parseNum($("extraMonthly").value);
+  const oneTimeExtra = parseNum($("extraOneTime").value);
+  const oneTimeAtMonth = parseNum($("oneTimeMonth").value);
+
+  const feeType = $("feeType").value;
+  const feeValueRaw = $("feeValue").value.trim();
+  const feeValue = feeValueRaw === "" ? NaN : parseNum(feeValueRaw);
+
+  if (!Number.isFinite(principal) || principal <= 0){ alert("대출 잔액을 확인해 주세요."); return; }
+  if (!Number.isFinite(aprPct) || aprPct < 0 || aprPct > 50){ alert("연 이자율(%)을 확인해 주세요. (0~50 권장)"); return; }
+  if (!Number.isFinite(monthsMax) || monthsMax <= 0 || monthsMax > 600){ alert("남은 기간(개월)을 확인해 주세요. (1~600 권장)"); return; }
+  if (!Number.isFinite(extraMonthly) || extraMonthly < 0){ alert("매달 추가 납입액을 확인해 주세요. (0 이상)"); return; }
+  if (!Number.isFinite(oneTimeExtra) || oneTimeExtra < 0){ alert("1회 추가 상환액을 확인해 주세요. (0 이상)"); return; }
+  if (!Number.isFinite(oneTimeAtMonth) || oneTimeAtMonth < 1 || oneTimeAtMonth > monthsMax){ alert("1회 추가 상환 적용 시점을 확인해 주세요."); return; }
+  if (feeType !== "none" && (!Number.isFinite(feeValue) || feeValue < 0)){
+    alert("중도상환수수료 값을 확인해 주세요. (미반영이면 비워도 됩니다)"); return;
+  }
+
+  const annualRate = aprPct / 100;
+
+  const base = simulateSchedule({
+    principal, annualRate, monthsMax, method,
+    extraMonthly: 0, oneTimeExtra: 0, oneTimeAtMonth: 1
+  });
+
+  const alt = simulateSchedule({
+    principal, annualRate, monthsMax, method,
+    extraMonthly, oneTimeExtra, oneTimeAtMonth
+  });
+
+  const fee = computePrepaymentFee({ feeType, feeValue, totalExtraPaid: alt.totalExtraPaid });
+
+  const savedInterest = base.totalInterest - alt.totalInterest;
+  const shortenMonths = base.monthsUsed - alt.monthsUsed;
+  const netBenefit = savedInterest - fee;
+
+  $("resultCard").style.display = "block";
+
+  $("savedInterest").textContent = fmtWon(savedInterest);
+  $("savedInterest").className = "v " + (savedInterest >= 0 ? "good" : "bad");
+  $("savedInterestSub").textContent = "추가 상환으로 줄어드는 총 이자(추정치)입니다.";
+
+  $("shorten").textContent = fmtMonths(shortenMonths);
+  $("shorten").className = "v " + (shortenMonths > 0 ? "good" : "");
+  $("shortenSub").textContent = "대출 종료 시점이 당겨지는 기간(추정치)입니다.";
+
+  $("netBenefit").textContent = fmtWon(netBenefit);
+  $("netBenefit").className = "v " + (netBenefit >= 0 ? "good" : "bad");
+  $("netBenefitSub").textContent =
+    (feeType === "none")
+      ? "수수료 미반영 기준(추천). 실제 약관에 따라 달라질 수 있어요."
+      : `수수료(${feeType === "percent" ? feeValue + "%" : fmtWon(feeValue)})를 뺀 후 남는 ‘순이자 절약’(추정치)입니다.`;
+
+  $("baseSummary").textContent = `총이자 ${fmtWon(base.totalInterest)} · 종료 ${fmtMonths(base.monthsUsed)} · 총납부 ${fmtWon(base.totalPaid)}`;
+  $("altSummary").textContent = `총이자 ${fmtWon(alt.totalInterest)} · 종료 ${fmtMonths(alt.monthsUsed)} · 총납부 ${fmtWon(alt.totalPaid)} (추가상환 ${fmtWon(alt.totalExtraPaid)})`;
+
+  const tbody = document.querySelector("#table tbody");
+  tbody.innerHTML = "";
+  alt.rows.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${r.m}회차</td>
+      <td>${fmtWon(r.bal)}</td>
+      <td>${fmtWon(r.int)}</td>
+      <td>${fmtWon(r.prin)}</td>
+      <td>${fmtWon(r.extra)}</td>
+      <td>${fmtWon(r.pay)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const maxSteps = Math.min(Math.max(base.monthsUsed, alt.monthsUsed), 600);
+  const seriesBase = buildSeries({principal, annualRate, monthsMax, method, extraMonthly:0, oneTimeExtra:0, oneTimeAtMonth:1, maxSteps});
+  const seriesAlt  = buildSeries({principal, annualRate, monthsMax, method, extraMonthly, oneTimeExtra, oneTimeAtMonth, maxSteps});
+  drawChart($("chart"), seriesBase, seriesAlt, "원래", "추가상환");
+
+  const summaryLines = [
+    `총 이자 절약액: ${fmtWon(savedInterest)}`,
+    `만기 단축: ${fmtMonths(shortenMonths)}`,
+    `수수료 반영 후 순이익: ${fmtWon(netBenefit)}${feeType==="none" ? " (수수료 미반영)" : ""}`,
+    `— 입력값 —`,
+    `잔액: ${fmtWon(principal)} / 금리: ${aprPct}% / 기간: ${monthsMax}개월 / 방식: ${method==="amort"?"원리금균등":"원금균등"}`,
+    `매달 추가상환: ${fmtWon(extraMonthly)} / 1회 추가상환: ${fmtWon(oneTimeExtra)} (${oneTimeAtMonth}개월차)`,
+    `※ 본 결과는 참고용 시뮬레이션입니다.`
+  ];
+  window.__calc = {
+    principal, aprPct, monthsMax, method, extraMonthly, oneTimeExtra, oneTimeAtMonth, feeType, feeValue,
+    base, alt, savedInterest, shortenMonths, fee, netBenefit,
+    summary: summaryLines.join("\n")
+  };
+  window.__csv = buildCSV({principal, annualRate, monthsMax, method, extraMonthly, oneTimeExtra, oneTimeAtMonth});
+
+  setStatus("계산 완료 ✅");
+}
+
+$("feeType").addEventListener("change", syncFeeUnit);
+$("run").addEventListener("click", sanitizeAndRun);
+
+$("example").addEventListener("click", () => {
+  $("principal").value = "300000000";
+  $("apr").value = "4.2";
+  $("months").value = "360";
+  $("method").value = "amort";
+  $("extraMonthly").value = "100000";
+  $("extraOneTime").value = "3000000";
+  $("oneTimeMonth").value = "12";
+  $("feeType").value = "none";
+  syncFeeUnit();
+  sanitizeAndRun();
+});
+
+$("copy").addEventListener("click", async () => {
+  if (!window.__calc){ alert("먼저 계산하기를 눌러주세요."); return; }
+  try{
+    await navigator.clipboard.writeText(window.__calc.summary);
+    alert("결과 요약을 복사했어요. (블로그/메모에 붙여넣기 가능)");
+  }catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = window.__calc.summary;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    alert("결과 요약을 복사했어요.");
+  }
+});
+
+$("download").addEventListener("click", () => {
+  if (!window.__csv){ alert("먼저 계산하기를 눌러주세요."); return; }
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth()+1).padStart(2,"0");
+  const d = String(now.getDate()).padStart(2,"0");
+  downloadText(`상환표_${y}${m}${d}.csv`, window.__csv);
+});
+
+$("share").addEventListener("click", async () => {
+  if (!window.__calc){ alert("먼저 계산하기를 눌러주세요."); return; }
+
+  const c = window.__calc;
+  const q = toQuery({
+    p: c.principal,
+    apr: c.aprPct,
+    n: c.monthsMax,
+    m: c.method,
+    em: c.extraMonthly,
+    eo: c.oneTimeExtra,
+    otm: c.oneTimeAtMonth,
+    ft: c.feeType,
+    fv: (c.feeType === "none") ? "" : c.feeValue
+  });
+
+  const url = `${location.origin}${location.pathname}?${q}`;
+  try{
+    await navigator.clipboard.writeText(url);
+    alert("공유 링크를 복사했어요.");
+  }catch{
+    prompt("아래 링크를 복사하세요:", url);
+  }
+});
+
+(function initFromQuery(){
+  syncFeeUnit();
+  const q = readQuery();
+  let touched = false;
+
+  if (q.principal){ $("principal").value = q.principal; touched = true; }
+  if (q.apr){ $("apr").value = q.apr; touched = true; }
+  if (q.months){ $("months").value = q.months; touched = true; }
+  if (q.method && ["amort","equal_principal"].includes(q.method)){ $("method").value = q.method; touched = true; }
+  if (q.extraMonthly){ $("extraMonthly").value = q.extraMonthly; touched = true; }
+  if (q.extraOneTime){ $("extraOneTime").value = q.extraOneTime; touched = true; }
+  if (q.oneTimeMonth){ $("oneTimeMonth").value = q.oneTimeMonth; touched = true; }
+
+  if (q.feeType && ["none","percent","fixed"].includes(q.feeType)){
+    $("feeType").value = q.feeType; touched = true;
+    syncFeeUnit();
+    if (q.feeValue) $("feeValue").value = q.feeValue;
+  }
+
+  if (touched){
+    setStatus("공유 링크 값이 적용됐어요. ‘계산하기’만 누르면 됩니다.");
+  } else {
+    drawChart($("chart"), [{x:1,y:300000000},{x:360,y:0}], [{x:1,y:280000000},{x:240,y:0}], "원래", "추가상환");
+  }
+})();
+</script>
+</body>
+</html>
